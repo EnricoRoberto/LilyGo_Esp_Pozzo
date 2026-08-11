@@ -15,6 +15,18 @@
 #define SENSOR_BAUD   9600
 #define BAT_ADC_PIN   1
 
+// Trigger del DYP-A02: in modalita' controllata il sensore non misura da
+// solo, serve un fronte di discesa. Riposo HIGH.
+#define SENSOR_TRIG   41
+// Durata dell'impulso LOW. Valore prudenziale da tarare sul banco: il
+// datasheet della variante in uso non e' ancora stato verificato, le
+// varianti DYP documentano un minimo di ~60 us. Restare corti evita che il
+// modulo legga il livello basso come richiesta di misura continua.
+#define TRIG_PULSE_US 200
+// Attesa del frame dopo il trigger. La risposta tipica arriva entro
+// ~150 ms; 1 s e' margine, non il blocco da 10 s di prima.
+#define SENSOR_TIMEOUT_MS 1000
+
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 HardwareSerial sensorSerial(2);
 
@@ -82,13 +94,18 @@ uint8_t readBatteryPercent() {
 // ── Sensore ──────────────────────────────────────────────────────────────────
 uint16_t readDYPA02() {
   while (sensorSerial.available()) sensorSerial.read();
-  digitalWrite(41, LOW);
+
+  // Impulso di trigger: dal riposo HIGH giu' e subito su. E' il fronte a
+  // far partire la misura, non il livello tenuto basso.
+  digitalWrite(SENSOR_TRIG, LOW);
+  delayMicroseconds(TRIG_PULSE_US);
+  digitalWrite(SENSOR_TRIG, HIGH);
 
   unsigned long t = millis();
   uint8_t buf[4];
   uint8_t idx = 0;
 
-  while (millis() - t < 10000) {
+  while (millis() - t < SENSOR_TIMEOUT_MS) {
     if (sensorSerial.available()) {
       uint8_t b = sensorSerial.read();
       if (idx == 0 && b != 0xFF) continue;
@@ -106,7 +123,6 @@ uint16_t readDYPA02() {
   }
   sensorState = STATE_TIMEOUT;
   errorCount++;
-  digitalWrite(41, HIGH);
   return 0;
 }
 
@@ -168,7 +184,8 @@ void setup() {
   display.println("Inizializzazione...");
   display.display();
 
-  pinMode(41, OUTPUT);
+  pinMode(SENSOR_TRIG, OUTPUT);
+  digitalWrite(SENSOR_TRIG, HIGH); // riposo: nessuna misura in corso
   sensorSerial.begin(SENSOR_BAUD, SERIAL_8N1, SENSOR_RX, -1);
   delay(100);
 
