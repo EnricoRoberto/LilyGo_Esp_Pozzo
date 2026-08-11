@@ -15,10 +15,6 @@
 #define SENSOR_BAUD   9600
 #define BAT_ADC_PIN   1
 
-// Debug su seriale: 0 = silenzioso, 1 = riepilogo per ciclo,
-// 2 = riepilogo + dump dei byte grezzi ricevuti dal sensore
-#define DEBUG_SERIAL  1
-
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 HardwareSerial sensorSerial(2);
 
@@ -29,7 +25,6 @@ uint32_t readCount           = 0;
 uint32_t errorCount          = 0;
 uint32_t lastReadTime        = 0;
 uint16_t lastDisplayedDistance = 0xFFFF;
-SensorState lastDisplayedState = STATE_INIT;
 
 // ── BTHome ──────────────────────────────────────────────────────────────────
 // Formato BTHome v2 (non encrypted)
@@ -96,22 +91,11 @@ uint16_t readDYPA02() {
   while (millis() - t < 10000) {
     if (sensorSerial.available()) {
       uint8_t b = sensorSerial.read();
-#if DEBUG_SERIAL >= 2
-      Serial.print("BYTE: 0x");
-      if (b < 0x10) Serial.print("0");
-      Serial.println(b, HEX);
-#endif
       if (idx == 0 && b != 0xFF) continue;
       buf[idx++] = b;
       if (idx == 4) {
         uint16_t dist = (buf[1] << 8) | buf[2];
         uint8_t checksum = (0xFF + buf[1] + buf[2]) & 0xFF;
-#if DEBUG_SERIAL >= 2
-        Serial.print("PACCHETTO dist=");
-        Serial.print(dist);
-        Serial.print(" chk_ok=");
-        Serial.println(checksum == buf[3] ? "SI" : "NO");
-#endif
         if (checksum == buf[3] && dist >= 20 && dist <= 4500) {
           sensorState = STATE_OK;
           return dist;
@@ -126,41 +110,6 @@ uint16_t readDYPA02() {
   return 0;
 }
 
-// ── Debug seriale ────────────────────────────────────────────────────────────
-void printDebug(uint8_t bat_pct) {
-#if DEBUG_SERIAL >= 1
-  Serial.print("[stato] ");
-  switch (sensorState) {
-    case STATE_INIT:         Serial.println("INIT");         break;
-    case STATE_OK:           Serial.println("OK");           break;
-    case STATE_TIMEOUT:      Serial.println("TIMEOUT");      break;
-    case STATE_CHECKSUM_ERR: Serial.println("CHECKSUM_ERR"); break;
-  }
-
-  Serial.print("[distanza_mm] ");
-  Serial.println(lastDistance);
-
-  Serial.print("[distanza_cm] ");
-  Serial.println(lastDistance / 10.0, 1);
-
-  Serial.print("[reads_ok] ");
-  Serial.println(readCount);
-
-  Serial.print("[errors] ");
-  Serial.println(errorCount);
-
-  Serial.print("[batteria_pct] ");
-  Serial.println(bat_pct);
-
-  Serial.print("[uptime_ms] ");
-  Serial.println(millis());
-
-  Serial.println("---");
-#else
-  (void)bat_pct;
-#endif
-}
-
 // ── Display ──────────────────────────────────────────────────────────────────
 void updateDisplay(uint8_t bat_pct) {
   display.clearDisplay();
@@ -172,14 +121,6 @@ void updateDisplay(uint8_t bat_pct) {
     case STATE_OK:      display.print("[ OK ]"); break;
     case STATE_TIMEOUT: display.print("[TOUT]"); break;
     default:            display.print("[INIT]"); break;
-  }
-
-  // eta dell'ultima lettura valida, in alto a destra
-  if (lastReadTime > 0) {
-    uint32_t age = (millis() - lastReadTime) / 1000;
-    display.setCursor(98, 0);
-    display.print(age);
-    display.print("s");
   }
 
   display.drawFastHLine(0, 10, SCREEN_WIDTH, SSD1306_WHITE);
@@ -254,12 +195,9 @@ void loop() {
   // Aggiorna BLE advertising ad ogni ciclo (payload cambia)
   advertiseBTHome(lastDistance, bat);
 
-  printDebug(bat);
-
-  // Aggiorna display se la distanza o lo stato del sensore sono cambiati
-  if (lastDistance != lastDisplayedDistance || sensorState != lastDisplayedState) {
+  // Aggiorna display solo se distanza cambiata
+  if (lastDistance != lastDisplayedDistance) {
     lastDisplayedDistance = lastDistance;
-    lastDisplayedState    = sensorState;
     updateDisplay(bat);
   }
 
