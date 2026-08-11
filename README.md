@@ -27,6 +27,13 @@ Cartella `sketch_con_Misuratore_di_distanzaEbleFunzionante/` — sketch che:
 > qualsiasi cosa. Nota: dalla scheda si può estrarre solo il binario
 > (`esptool read_flash`), mai il sorgente C++.
 
+Cartella `sketch_dypa02_debug_20260811/` — versione di riferimento precedente
+(senza BLE né batteria), conservata per il debug seriale: dump dei byte grezzi
+ricevuti dal sensore, esito checksum per ogni pacchetto e riepilogo periodico
+(stato, mm/cm, contatori, uptime). Mostra anche sul display l'età dell'ultima
+lettura in secondi. Attenzione: qui il checksum viene stampato ma **non**
+usato per scartare il pacchetto, e il timeout di lettura è 5 s invece di 10 s.
+
 ## Architettura prevista
 
 Al pozzo **non arriva il WiFi**: è il vincolo che determina tutto il resto.
