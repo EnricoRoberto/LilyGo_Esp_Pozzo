@@ -9,7 +9,9 @@ T3-S3** (ESP32-S3 + LoRa SX1262 on-board) e un sensore ultrasonico
 - **LilyGO T3-S3 v1.3** — ESP32-S3FH4R, LoRa SX1262 on-board, display OLED
   SSD1306 128x64 (I2C) già montato
 - **Sensore DYP-A02** — ultrasonico impermeabile, UART 9600 baud, range
-  20–600 cm, usato per misurare la distanza (livello del pozzo)
+  20–600 cm, usato per misurare la distanza (livello del pozzo).
+  Funziona in **modalità controllata**: da solo non misura, serve un pin di
+  trigger. Sul T3-S3 è il **GPIO41**; il dato torna sul RX (GPIO38).
 
 ## Stato attuale
 
@@ -105,9 +107,20 @@ Da riverificare sul sorgente corretto una volta recuperato.
    advertising invece che una volta sola in `setup()`.
 6. **Blocco da 10 secondi.** Se il sensore si scollega, ogni giro di loop si
    pianta per 10 s con display e BLE fermi.
-7. **GPIO41 asimmetrico.** Messo LOW ad ogni lettura, riportato HIGH solo nel
-   ramo di timeout: resta LOW per sempre dopo la prima lettura riuscita. Da
-   chiarire cosa ci sia collegato.
+7. **Trigger GPIO41 senza impulso.** GPIO41 è il pin di trigger del DYP-A02
+   (il sensore in modalità controllata non misura da solo). Il codice però
+   non genera mai un fronte: mette LOW ad ogni lettura e riporta HIGH solo
+   nel ramo di timeout, quindi dopo la prima lettura riuscita resta LOW per
+   sempre. Col trigger inchiodato basso il modulo passa in misura continua —
+   da qui i ~6 campioni/s. Funziona, ma è esattamente il contrario di quel
+   che serve a batteria: va sostituito con un impulso (HIGH a riposo → LOW
+   per la durata prevista dal datasheet → HIGH), una misura per risveglio.
+
+8. **`while(true)` se l'OLED non inizializza.** Un I2C che non risponde
+   blocca il nodo fino al reset manuale: inaccettabile dentro il pozzo, deve
+   proseguire senza display.
+9. **`lastReadTime` scritta e mai letta.** Resto di un watchdog mai
+   implementato.
 
 **Batteria.** A carica completa (LED di bordo blu) il display mostra al
 massimo **83%**: ~4,0 V calcolati contro 4,2 V reali. Causa probabile:
